@@ -42,7 +42,7 @@ Learning: Both Dockerfiles must explicitly build `@time-keeper/shared` before bu
 
 Date: 2026-02
 Symptom: Frontend container started but immediately logged `[emerg] host not found in upstream "backend"` and exited.
-Root cause: nginx resolves `proxy_pass` hostnames at startup, not at request time. When the `app` network was missing from `docker-compose.yml` (or the containers were on different networks), Docker's internal DNS had no `backend` entry at the time nginx started.
+Root cause: nginx resolves `proxy_pass` hostnames at startup, not at request time. When the `app` network was missing from `docker-compose.yml` (or the containers were on different networks), Docker's internal DNS had no `backend` entry at the time nginx started. (The network was later renamed `proxy-net`.)
 Fix:
 - Added `resolver 127.0.0.11 valid=30s;` (Docker's embedded DNS resolver) to `nginx.conf`
 - Changed the proxy_pass directive to use a variable: `set $backend_upstream http://backend:3001; proxy_pass $backend_upstream;` — this defers DNS resolution to request time
@@ -55,7 +55,7 @@ Learning: Always use the variable pattern for `proxy_pass` in Docker nginx confi
 Date: 2026-02
 Symptom: All API requests returned 500; backend logs showed `ERR_ERL_UNEXPECTED_X_FORWARDED_FOR`.
 Root cause: `express-rate-limit` detected an `X-Forwarded-For` header but Express was not configured to trust the reverse proxy chain. Without `trust proxy`, Express treats the header as potentially spoofed and throws.
-Fix: Added `app.set('trust proxy', 1)` to `app.ts` before the rate limiter is mounted.
+Fix: Added `app.set('trust proxy', 1)` to `app.ts` before the rate limiter is mounted. (Later raised to `2` for the NPM → frontend nginx → backend hop chain — see `app.ts` and SECURITY.md.)
 Learning: Any Express app behind a reverse proxy (nginx, NPM, Caddy, etc.) must set `trust proxy`. Add it as the first line of `createApp()` — it affects rate limiting, `req.ip`, and any other code that reads forwarded headers.
 
 ---

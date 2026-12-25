@@ -144,7 +144,7 @@ docker compose exec backend rm /data/backup.db
 Daily cron job (single line because cron has no heredoc; `-T` disables the TTY):
 
 ```cron
-0 2 * * * cd /opt/time-keeper && docker compose exec -T backend node -e "const D=require('better-sqlite3');const db=new D('/data/time-keeper.db');db.backup('/data/backup.db').then(()=>db.close()).catch((e)=>{console.error(e);process.exit(1);})" && docker compose cp backend:/data/backup.db backups/time-keeper-$(date +\%Y\%m\%d).db && docker compose exec -T backend rm -f /data/backup.db
+0 2 * * * mkdir -p /opt/time-keeper/backups && cd /opt/time-keeper && docker compose exec -T backend node -e "const D=require('better-sqlite3');const db=new D('/data/time-keeper.db');db.backup('/data/backup.db').then(()=>db.close()).catch((e)=>{console.error(e);process.exit(1);})" && docker compose cp backend:/data/backup.db /opt/time-keeper/backups/time-keeper-$(date +\%Y\%m\%d).db && docker compose exec -T backend rm -f /data/backup.db
 ```
 
 ### Offline copy (accepts downtime)
@@ -206,4 +206,4 @@ NODE
 
 Then open the app and spot-check: the current week's entries, the weekly total, and Settings → Work week. The restored database must contain nothing newer than the backup timestamp.
 
-> **Drill checklist:** take a fresh online snapshot, restore it into a scratch volume, run the verification block, and confirm the counts match the source. Record the date and result in the deployment log.
+> **Drill checklist:** take a fresh online snapshot, restore it into a scratch volume, run the verification block, and confirm the counts match the source. Record the date and result in your operator notes (e.g. a dated line in the repo's incident/decision memory or your own changelog).

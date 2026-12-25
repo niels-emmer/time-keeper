@@ -100,7 +100,7 @@ The auth surface (`/api/auth/*`, `/api/admin/*`) is listed in
 | `GET /api/health` | No | Docker healthcheck; returns `{"status":"ok","version":"<current>"}` |
 | `GET /api/info` | Yes | Returns `{ version, repoUrl, user }` — shown in Settings → About |
 | `GET /api/settings` | Yes | Returns `{ weeklyGoalHours, roundingIncrementMinutes, timezone }` — weekly target, rounding granularity, and the IANA zone used for local-day bucketing |
-| `PUT /api/settings` | Yes | Update `{ weeklyGoalHours }` (integer, 0–40) and/or `{ roundingIncrementMinutes }` (30 or 60) and/or `{ timezone }` (IANA zone, e.g. `Europe/Amsterdam`) |
+| `PUT /api/settings` | Yes | Update `{ weeklyGoalHours, roundingIncrementMinutes, timezone? }`; `weeklyGoalHours` (integer, 0–40) and `roundingIncrementMinutes` (30 or 60) are required, `timezone` (IANA zone, e.g. `Europe/Amsterdam`) is optional and defaults to the stored value |
 | `GET /api/categories` | Yes | List categories ordered by `sort_order ASC` |
 | `POST /api/categories` | Yes | Create category (auto-assigns `sort_order`) |
 | `PUT /api/categories/:id` | Yes | Update a category |
@@ -110,11 +110,13 @@ The auth surface (`/api/auth/*`, `/api/admin/*`) is listed in
 | `POST /api/timer/start` | Yes | Start timer with `{ categoryId }` |
 | `POST /api/timer/stop` | Yes | Stop active timer |
 | `GET /api/entries` | Yes | Time entries by `?date=YYYY-MM-DD` or `?week=YYYY-WNN` |
+| `POST /api/entries` | Yes | Create a completed manual/backfilled time entry (`categoryId`, `startTime`, `endTime` required) |
 | `PATCH /api/entries/:id` | Yes | Update a time entry |
 | `DELETE /api/entries/:id` | Yes | Delete a time entry |
 | `GET /api/summary/weekly` | Yes | Weekly summary (optionally `?week=YYYY-WNN`); `goalMinutes` reflects user setting |
 | `POST /api/summary/round` | Yes | Apply end-of-day rounding with `{ date }`; cap = user's weekly goal |
 | `POST /api/summary/round-week` | Yes | Apply rounding to all days of an ISO week `{ week: 'YYYY-WNN' }`; idempotent |
+| `PATCH /api/summary/adjust-cell` | Yes | Set total minutes for a (date, categoryId) cell; creates/adjusts/deletes underlying time entries |
 
 Manual verification (nothing is published to the host, so run these inside the Docker network):
 

@@ -296,6 +296,14 @@ describe('POST /api/auth/password — change password', () => {
     expect(response.body.code).toBe('password_incorrect');
     expect(db.select().from(sessions).all()).toHaveLength(2);
     expect((await authGet('/api/auth/me', second)).status).toBe(200);
+
+    const failed = db
+      .select()
+      .from(authEvents)
+      .where(eq(authEvents.kind, 'password_change_failed'))
+      .all();
+    expect(failed).toHaveLength(1);
+    expect(failed[0].userId).toBe(aliceId);
   });
 
   it('enforces the policy and leaves the old password working', async () => {

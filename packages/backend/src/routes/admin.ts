@@ -274,7 +274,7 @@ adminRouter.post('/users/:id/reset', requireFreshSession, (req, res, next) => {
  * be recovered from the database later. There is no mail stack (D5), so the
  * caller hands the link over out of band.
  */
-adminRouter.post('/invites', (req, res, next) => {
+adminRouter.post('/invites', requireFreshSession, (req, res, next) => {
   try {
     const payload = createInviteSchema.parse(req.body ?? {});
     const email = payload.email ? payload.email.trim().toLowerCase() : null;

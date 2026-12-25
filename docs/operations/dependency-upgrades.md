@@ -22,9 +22,10 @@ An upgrade is done when the gate below is green — not when `yarn install` succ
    where `packages/shared/dist` exists reports **92**: `tsc` emits the compiled
    `*.test.js` next to the sources and `vitest` picks both up. CI runs on a clean checkout
    and sees 46, so 46 is the number to compare against.)
-3. `yarn workspace @time-keeper/backend test` **and** `test:proxy` — 367 / 373 tests. The
-   proxy suite is skipped in local mode and vice versa; a change that touches auth or
-   middleware must pass both.
+3. `yarn workspace @time-keeper/backend test` **and** `test:proxy` — 385 local / 391 proxy
+   tests as of 2026-12-25 (local mode skips the 6 proxy-only tests). The proxy suite is
+   skipped in local mode and vice versa; a change that touches auth or middleware must pass
+   both.
 4. `yarn workspace @time-keeper/frontend test` — 127 tests — then **look at the UI**. The
    frontend suite does not see styling regressions, and neither does CI.
 5. Both builds (`backend`, `frontend`), and a clean `git status` afterwards — a build that
@@ -35,7 +36,8 @@ An upgrade is done when the gate below is green — not when `yarn install` succ
    so a live process proves nothing.
 7. Update `SECURITY.md` (dependency table, audit date, advisory triage) and `CONTRIBUTING.md`
    if the tooling changed.
-8. Four checks green: `build-and-test (22)`, `build-and-test (26)`, `audit`, `trivy`.
+8. CI checks green: `build-and-test (node 22)`, `build-and-test (node 26)`, `audit`, `trivy`,
+   and `check` (the README structural check).
 
 ## React 18 → 19
 
@@ -104,15 +106,17 @@ file is the one place to check.
 | Package | Severity | Advisory | Fixed in | Why accepted | Revisit when |
 |---|---|---|---|---|---|
 | `minimatch` | medium | GHSA-g3hv-75wg-m249 | 11.0.1 | build/test only (10.2.5 under `glob`); needs a hostile glob *pattern* from build config, never from a request | `glob`/`cacache`/`workbox-build` move to `minimatch@11` |
-| `glob` | medium | GHSA-3g3m-2fjr-6pw4 | 14.0.2 | build/test only (11.1.0, 13.0.5 under `cacache`, `workbox-build`); needs caller-controlled pattern + `AbortSignal` cancellation | `workbox-build`/`cacache` accept `glob@14` |
+| `glob` | medium | GHSA-3g3m-2fjr-6pw4 | 14.0.2 | build/test only (11.1.0 under `workbox-build`); needs caller-controlled pattern + `AbortSignal` cancellation | `workbox-build`/`cacache` accept `glob@14` |
 | `deepmerge` | low | GHSA-gcqx-w48m-w2h4 | **none published** | build/test only (4.3.1 under `@rollup/plugin-node-resolve`); no patched release exists | a fixed release is published — or the package enters the runtime image |
 
 All three are absent from the runtime image because `packages/backend/Dockerfile` installs
 with `yarn workspaces focus --production`. **Any of them appearing in the production image is
 itself the trigger**: re-triage immediately rather than waiting for a release.
 
-CI fails on `yarn npm audit --recursive --severity high` on every PR, so an advisory that
-crosses the high threshold cannot slip in behind these acceptances.
+CI fails on `yarn npm audit --all --recursive --severity high` on every PR, so an advisory
+that crosses the high threshold cannot slip in behind these acceptances. (On 2026-12-25 two
+newly published high groups were cleared this way: `tar` via the `node-gyp` 13 resolution and
+`parse5` via the dev-only `jsdom` 31 upgrade.)
 
 ## Considered, not scheduled: Express 4 → 5
 

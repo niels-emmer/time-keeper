@@ -64,6 +64,32 @@ export function isTrustedProxyRequest(req: Request): boolean {
   return req.headers['x-internal-token'] === proxySecret;
 }
 
+const PROXY_EMAIL_MAX_LENGTH = 320;
+const PROXY_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * Validate `X-authentik-email` before it can provision or resolve an account.
+ *
+ * A proxy that forwards a duplicated header produces an array or a joined
+ * `a, b` string in Node; a malformed or oversized value must not become a
+ * junk `users` row through `ensureProxyUser()`. Anything that is not one
+ * well-formed, bounded email address is ignored, which makes the header path
+ * fail closed (401) exactly like a missing header.
+ */
+function validProxyIdentityHeader(value: string | string[] | undefined): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0 || trimmed.length > PROXY_EMAIL_MAX_LENGTH) {
+    return null;
+  }
+  if (!PROXY_EMAIL_PATTERN.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
 function contextFor(user: {
   id: string;
   email: string;
@@ -196,7 +222,7 @@ export function authenticateRequest(req: Request): AuthContext | null {
   // In production, the header path is fail-closed: if the peer is not trusted,
   // or INTERNAL_PROXY_SECRET is missing/mismatched, X-authentik-email is
   // ignored.
-  const headerUser = req.headers['x-authentik-email'] as string | undefined;
+  const headerUser = validProxyIdentityHeader(req.headers['x-authentik-email']);
   if (headerUser && modeAllowsProxyHeaders(mode) && isTrustedProxyRequest(req)) {
     const { user } = ensureProxyUser(headerUser);
     if (user.disabled) {
@@ -250,8 +276,9 @@ export const authMiddleware = requireAuth;
  * authenticated by Authentik on every hop — in `proxy`/`hybrid` mode that
  * identity provider owns MFA, and demanding a second factor that login never
  * asks for would lock the deployed proxy administrator out of their own admin
- * API. `token` requests are machine credentials and never reach this guard with
- * an admin role they should act on.
+ * API. This exemption is documented in SECURITY.md and pinned by
+ * `adminMfaEnrolmentRequired` tests. `token` requests are machine credentials
+ * and never reach this guard with an admin role they should act on.
  */
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   if (req.userRole !== 'admin') {

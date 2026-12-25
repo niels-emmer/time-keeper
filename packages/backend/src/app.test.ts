@@ -3,10 +3,12 @@
  * P1-6 / finding M-4 — trust proxy depth so req.ip is the real client.
  */
 
+import { createHash } from 'crypto';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it } from 'vitest';
-import { authHeaders, createTestApp } from './test/harness.js';
+import { apiTokens } from './db/schema.js';
+import { authHeaders, createTestApp, seedUser } from './test/harness.js';
 
 afterEach(() => {
   delete process.env.APP_VERSION;
@@ -97,6 +99,38 @@ describe('P1-6: trust proxy depth (two hops: NPM then frontend nginx)', () => {
 
     expect(res.body.ip).toBe('203.0.113.5');
     expect(res.body.ip).not.toBe('1.1.1.1');
+  });
+  it('keys a valid Bearer caller on its token, so a spoofed X-Forwarded-For cannot rotate the bucket', {
+    timeout: 30_000,
+  }, async () => {
+    const { app, db } = await createTestApp();
+    const userId = seedUser(db, 'bearer-limit@example.com');
+    const rawToken = 'bearer-limiter-token';
+    db.insert(apiTokens)
+      .values({
+        userId,
+        tokenHash: createHash('sha256').update(rawToken).digest('hex'),
+        label: 'limiter test',
+        expiresAt: '2999-01-01T00:00:00.000Z',
+      })
+      .run();
+
+    // The one-hop api.* shape: only two X-Forwarded-For entries, so trust proxy
+    // 2 resolves req.ip to the attacker-supplied leading value. Rotating it must
+    // not mint a fresh bucket while the token stays the same.
+    for (let i = 0; i < 120; i += 1) {
+      const res = await request(app)
+        .get('/api/health')
+        .set('Authorization', `Bearer ${rawToken}`)
+        .set('X-Forwarded-For', `10.1.0.${i % 250}, 203.0.113.9`);
+      expect(res.status).toBe(200);
+    }
+
+    const limited = await request(app)
+      .get('/api/health')
+      .set('Authorization', `Bearer ${rawToken}`)
+      .set('X-Forwarded-For', '198.51.100.55, 203.0.113.9');
+    expect(limited.status).toBe(429);
   });
 });
 

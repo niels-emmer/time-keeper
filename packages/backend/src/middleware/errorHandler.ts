@@ -3,6 +3,12 @@ import { ZodError } from 'zod';
 
 export interface AppError extends Error {
   statusCode?: number;
+  /**
+   * Set only by `createError()`. Client-facing 4xx messages are an explicit
+   * allowlist: an error that merely happens to carry a `statusCode` must not
+   * echo its message to the caller.
+   */
+  clientSafe?: boolean;
 }
 
 export interface ValidationIssue {
@@ -41,7 +47,12 @@ export function errorHandler(err: AppError, _req: Request, res: Response, _next:
   }
 
   const statusCode = err.statusCode ?? 500;
-  const message = statusCode < 500 ? err.message : 'Internal server error';
+  const message =
+    statusCode < 500 && err.clientSafe === true
+      ? err.message
+      : statusCode >= 500
+        ? 'Internal server error'
+        : 'Request failed';
 
   if (statusCode >= 500) {
     console.error(err);
@@ -53,5 +64,9 @@ export function errorHandler(err: AppError, _req: Request, res: Response, _next:
 export function createError(message: string, statusCode: number): AppError {
   const err: AppError = new Error(message);
   err.statusCode = statusCode;
+  // 5xx messages are never shown to the client, so only 4xx errors are client-safe.
+  if (statusCode < 500) {
+    err.clientSafe = true;
+  }
   return err;
 }

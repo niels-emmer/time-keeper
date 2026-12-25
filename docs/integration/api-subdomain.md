@@ -60,7 +60,7 @@ proxy_set_header X-authentik-groups   "";
 proxy_set_header X-authentik-name     "";
 ```
 
-This is **not optional**. The backend trusts `X-authentik-email` for the main (Authentik-protected) domain; without stripping it here, any client can forge that header and gain full access without a token.
+This is **not optional**. In `AUTH_MODE=proxy`/`hybrid` the backend trusts `X-authentik-email` on the main (Authentik-protected) domain; without stripping it here, any client can forge that header and gain full access without a token. (In the default `local` mode the header is ignored by the backend, but keep the strip block as defence in depth for proxy/hybrid deployments.)
 
 ## Step 3 — Create a personal access token
 
@@ -96,5 +96,5 @@ In the web app, go to **Settings → Personal Access Tokens** and click the revo
 |---------|-------------|
 | App shows "grey icon" / connection error | Wrong API URL, or NPM not on the same `proxy-net` Docker network as the backend |
 | App shows "Invalid or expired token" (red) | Token was revoked, or wrong token entered |
-| `curl -H "Authorization: Bearer <token>" https://api.timekeeper.yourdomain.com/api/health` returns `{"status":"ok"}` but app still fails | Check the token — health check doesn't require auth; try `/api/info` instead |
-| NPM logs show 502 | Backend container is down or port binding incorrect |
+| `curl -H "Authorization: Bearer <token>" https://api.timekeeper.yourdomain.com/api/health` returns `{"status":"ok","version":"<current>"}` but app still fails | Check the token — health check doesn't require auth; try `/api/info` instead |
+| NPM logs show 502 | Backend container is down, or NPM is not attached to `proxy-net` |

@@ -300,6 +300,15 @@ export function disableMfa(input: DisableInput): DisableOutcome {
     return { status: 'no_password' };
   }
   if (!verifyPassword(input.password, user.passwordHash)) {
+    recordAuthEvent(
+      {
+        userId: user.id,
+        kind: 'mfa_disable_failed',
+        ip: input.ip ?? null,
+        userAgent: input.userAgent ?? null,
+      },
+      database
+    );
     return { status: 'incorrect' };
   }
 
@@ -358,6 +367,15 @@ export function regenerateRecoveryCodes(input: RegenerateInput): RegenerateOutco
     return { status: 'no_password' };
   }
   if (!verifyPassword(input.password, user.passwordHash)) {
+    recordAuthEvent(
+      {
+        userId: user.id,
+        kind: 'mfa_recovery_codes_regenerate_failed',
+        ip: input.ip ?? null,
+        userAgent: input.userAgent ?? null,
+      },
+      database
+    );
     return { status: 'incorrect' };
   }
 

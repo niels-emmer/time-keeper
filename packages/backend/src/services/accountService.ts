@@ -175,6 +175,15 @@ export function changePassword(input: ChangePasswordInput): ChangePasswordOutcom
   }
 
   if (!verifyPassword(input.currentPassword, user.passwordHash)) {
+    recordAuthEvent(
+      {
+        userId: user.id,
+        kind: 'password_change_failed',
+        ip: input.ip ?? null,
+        userAgent: input.userAgent ?? null,
+      },
+      database
+    );
     return { status: 'incorrect' };
   }
 
@@ -289,6 +298,15 @@ export function deleteOwnAccount(input: DeleteOwnAccountInput): DeleteOwnAccount
   }
 
   if (!verifyPassword(input.password, user.passwordHash)) {
+    recordAuthEvent(
+      {
+        userId: user.id,
+        kind: 'account_delete_failed',
+        ip: input.ip ?? null,
+        userAgent: input.userAgent ?? null,
+      },
+      database
+    );
     return { status: 'incorrect' };
   }
 

@@ -14,6 +14,7 @@ import { createError } from '../middleware/errorHandler.js';
 import { assertOwnedCategory } from '../services/categoryService.js';
 import { getUserTimeZone } from '../services/summaryService.js';
 import { createEntrySchema, updateEntrySchema, assertEntryRange } from '../utils/entryValidation.js';
+import { parseId } from '../utils/parseId.js';
 
 export const entriesRouter = Router();
 
@@ -99,8 +100,7 @@ entriesRouter.post('/', (req, res, next) => {
 
 entriesRouter.patch('/:id', (req, res, next) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (Number.isNaN(id)) throw createError('Invalid id', 400);
+    const id = parseId(req.params.id);
 
     const body = updateEntrySchema.parse(req.body);
 
@@ -138,8 +138,7 @@ entriesRouter.patch('/:id', (req, res, next) => {
 
 entriesRouter.delete('/:id', (req, res, next) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (Number.isNaN(id)) throw createError('Invalid id', 400);
+    const id = parseId(req.params.id);
 
     const result = db
       .delete(timeEntries)

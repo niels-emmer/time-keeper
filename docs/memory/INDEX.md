@@ -26,11 +26,11 @@ A personal work-timer PWA for tracking time in categories from macOS and Android
 | `.pi/agents/repo-governor.md` | Project-local governance helper agent |
 | `.pi/agents/local-builder.md` | Project-local Ollama-backed builder for bounded, low-context tasks |
 | `.pi/agents/local-reviewer.md` | Project-local Ollama-backed reviewer for bounded, low-context reviews |
-| `packages/backend/src/db/schema.ts` | All data types flow from here (`categories` now carries target cadence/minutes/start fields; `time_entries`, `user_settings`, and legacy `monthly_project_goals`) |
+| `packages/backend/src/db/schema.ts` | All data types flow from here: `users`, `sessions`, `recovery_codes`, `invites`, `password_reset_codes`, `auth_attempts`, `auth_events`; `categories` (with target cadence/minutes/start fields), `time_entries`, `user_settings`, `api_tokens`, and legacy `monthly_project_goals` |
 | `packages/shared/src/utils/rounding.ts` | Core business logic — the rounding algorithm |
 | `packages/backend/src/middleware/auth.ts` | Auth boundary — Bearer tokens, server-side session cookies (`local`/`hybrid`), and `X-authentik-email` only with a trusted peer + matching `X-Internal-Token` in production; also gates token management |
 | `packages/backend/src/routes/auth.ts` | Auth surface — public: `POST /login`, `POST /login/mfa`, `GET /status`, `POST /accept-invite`, `POST /reset`; session-scoped: `POST /logout`, `POST /logout-all`, `GET/PATCH/DELETE /me`, `POST /password`, `GET /sessions`, `DELETE /sessions/:id`, `DELETE /sessions/others`, `POST /mfa/enrol|confirm|disable`, `POST /mfa/recovery-codes/regenerate` |
-| `packages/backend/src/lib/config.ts` | `AUTH_MODE` parsing (default `local`), production fail-loud validation for `SESSION_SECRET`/`MFA_ENCRYPTION_KEY`/`ADMIN_EMAIL`, ephemeral dev secrets |
+| `packages/backend/src/lib/config.ts` | `AUTH_MODE` parsing (default `local`), production fail-loud validation for `SESSION_SECRET`/`MFA_ENCRYPTION_KEY`/`INTERNAL_PROXY_SECRET` (proxy/hybrid), ephemeral dev secrets. `ADMIN_EMAIL` is validated in `userService.ts` |
 | `packages/backend/src/services/userService.ts` | Identity resolution — `ensureProxyUser`, `ensureAdminFromEmail` (including the fresh-install first-admin bootstrap and one-time reset code), `seedDevAdmin` |
 | `packages/backend/src/lib/totp.ts` | RFC 6238 / RFC 4226 TOTP on Node stdlib (`crypto` HMAC-SHA1, 30 s step, 6 digits, ±1 step window); `totp.test.ts` reproduces the RFC 6238 Appendix B vectors |
 | `packages/backend/src/services/mfaService.ts` | MFA lifecycle — pending (encrypted) secret, confirm-before-activate, replay protection via `users.mfa_last_step`, hashed single-use recovery codes, disable/regenerate behind a password |
@@ -43,7 +43,7 @@ A personal work-timer PWA for tracking time in categories from macOS and Android
 | `packages/backend/src/lib/session.ts` | Server-side session core — create/verify/rotate/revoke, cookie flags, 5-minute freshness for sensitive actions |
 | `packages/backend/src/services/authService.ts` | Local login (username or email), dummy-hash timing parity, explicit `PublicUser` serialiser, typed MFA-required state |
 | `packages/backend/src/services/authLockout.ts` | Persisted per-IP (10/min) and per-account exponential backoff (5 failures → 1 min … 15 min cap) |
-| `packages/backend/src/routes/settings.ts` | GET/PUT `/api/settings` — weekly goal hours + rounding increment |
+| `packages/backend/src/routes/settings.ts` | GET/PUT `/api/settings` — weekly goal hours, rounding increment, and timezone |
 | `packages/backend/src/services/summaryService.ts` | Builds weekly summary; reads weekly goal + rounding increment from DB |
 | `packages/frontend/src/pages/Home.tsx` | Track tab shell — search input, recent/manual sections, pin state, and timer/category coordination |
 | `packages/frontend/src/components/CategoryGrid.tsx` | Primary Track UX surface — category cards with active state, pin toggles, and quick-start affordances |
@@ -81,7 +81,7 @@ A personal work-timer PWA for tracking time in categories from macOS and Android
 | `packages/frontend/src/workers/timer.worker.ts` | Off-thread 1 s tick — keeps elapsed time accurate when tab is hidden |
 | `packages/frontend/src/sw.ts` | Custom service worker (Workbox + persistent timer notification) |
 | `packages/frontend/vite.config.ts` | Vite + VitePWA config (injectManifest strategy); must stay in sync with sw.ts |
-| `docker-compose.yml` | Service wiring; nginx must pass `X-authentik-email`; publishes no host ports — NPM reaches `frontend:80` and `backend:3001` over `proxy-net` |
+| `docker-compose.yml` | Service wiring; in proxy/hybrid mode nginx must pass `X-authentik-email`; publishes no host ports — NPM reaches `frontend:80` and `backend:3001` over `proxy-net` |
 | `packages/backend/drizzle/` | Migration SQL files — committed, run on startup |
 | `packages/shared/src/utils/rounding.test.ts` | Unit tests for the rounding algorithm (Vitest) |
 | `packages/backend/src/routes/settings.test.ts` | Unit tests for the settings route (Vitest) |
@@ -140,7 +140,7 @@ A personal work-timer PWA for tracking time in categories from macOS and Android
 | `POST /api/auth/logout` | Session | Revokes the presented session and clears both cookies (CSRF required) |
 | `POST /api/auth/logout-all` | Session | Revokes every session for the account (CSRF required) |
 | `GET /api/auth/me` | Session | Allowlisted account summary; never includes password/MFA secrets |
-| `PATCH /api/auth/me` | Session | Display name and email only; `username` is rejected as immutable (400), a taken email is 409 |
+| `PATCH /api/auth/me` | Session | Display name and email only; `username` is rejected as immutable (400), a taken email is 409, and in header mode an email change is 409 `email_managed_by_proxy` |
 | `POST /api/auth/password` | Fresh session | Current + new password; revokes every other session, rotates this one, writes `password_change` |
 | `DELETE /api/auth/me` | Fresh session | Hard self-delete with password + typed username; cascades every user-scoped table; last admin is 409 |
 | `GET /api/auth/sessions` | Session | The caller's own signed-in devices, current one flagged |
@@ -153,11 +153,11 @@ A personal work-timer PWA for tracking time in categories from macOS and Android
 | `PATCH /api/admin/users/:id` | Admin + fresh | Change role and/or enable/disable; disabling revokes sessions; last-admin guard |
 | `DELETE /api/admin/users/:id` | Admin + fresh | Delete with `{ mode: 'cascade' \| 'reassign' }`; last-admin guard |
 | `POST /api/admin/users/:id/reset` | Admin + fresh | Issue a new 60-minute reset code; invalidates the previous one |
-| `POST /api/admin/invites` | Admin | Mint a single-use 72h invite; raw token returned once; 404 for non-admins, 403 `mfa_enrolment_required` for a session-authenticated admin without MFA (Q8) |
+| `POST /api/admin/invites` | Admin + fresh | Mint a single-use 72h invite; raw token returned once; 404 for non-admins, 403 `mfa_enrolment_required` for a session-authenticated admin without MFA (Q8) |
 | `GET /api/admin/auth-events` | Admin | Audit viewer, newest first, 90-day retention pruned on read |
 | `GET /api/info` | Yes | Version, repo URL, current user — drives Settings → About |
-| `GET /api/settings` | Yes | Returns `{ weeklyGoalHours, roundingIncrementMinutes }` |
-| `PUT /api/settings` | Yes | Update `{ weeklyGoalHours, roundingIncrementMinutes }` (increment: 30 or 60) |
+| `GET /api/settings` | Yes | Returns `{ weeklyGoalHours, roundingIncrementMinutes, timezone }` |
+| `PUT /api/settings` | Yes | Update `{ weeklyGoalHours, roundingIncrementMinutes, timezone? }` (increment: 30 or 60); the first two are required |
 | `GET /api/categories` | Yes | List user's categories, ordered by `sort_order ASC` |
 | `POST /api/categories` | Yes | Create category; auto-assigns next `sort_order`; optional target config lives here |
 | `PUT /api/categories/:id` | Yes | Update a category, including target cadence/minutes |
@@ -175,7 +175,7 @@ A personal work-timer PWA for tracking time in categories from macOS and Android
 | `POST /api/summary/round` | Yes | Apply end-of-day rounding for a single date (cap = user's weekly goal) |
 | `POST /api/summary/round-week` | Yes | Apply rounding to all 7 days of an ISO week; idempotent, skips already-rounded entries |
 | `PATCH /api/summary/adjust-cell` | Yes | Set total minutes for a (date, categoryId) cell; creates/adjusts/deletes underlying time entries |
-| `GET /api/tokens` | Interactive | List personal access tokens. Interactive = proxy header, or a session established within the last 5 minutes |
+| `GET /api/tokens` | Interactive | List personal access tokens. Interactive = proxy header, or a session established within the last 5 minutes; an admin session without MFA gets 403 `mfa_enrolment_required` |
 | `POST /api/tokens` | Interactive | Create a token; returns raw token once; label required; token expires after one year. A Bearer token gets 403 |
 | `DELETE /api/tokens/:id` | Interactive | Revoke a token. A Bearer token gets 403 |
 

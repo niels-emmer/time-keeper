@@ -5,6 +5,7 @@
 - Node.js 22 or later
 - Corepack enabled: `corepack enable` (gives you Yarn 4)
 - Docker (optional, for full-stack test with containers)
+- `sqlite3` CLI (optional — only for inspecting/repairing `dev-data/time-keeper.db` by hand)
 
 ## Ports (read this if the backend will not start)
 
@@ -90,6 +91,7 @@ that can never verify, so there is no UI path; either delete the development dat
 (`dev-data/time-keeper.db*`) and let it re-seed, or clear the flag directly:
 
 ```bash
+# requires the optional sqlite3 CLI (or delete dev-data/ instead)
 sqlite3 dev-data/time-keeper.db \
   "UPDATE users SET mfa_enabled = 0, mfa_secret_enc = NULL, mfa_last_step = NULL WHERE username = 'devadmin';"
 ```
@@ -111,8 +113,9 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 
 - Frontend: http://localhost:5173
 - Backend: http://localhost:3001
-- Local login with the seeded dev admin (`admin@localhost` / `devadmin`, or
-  `DEV_ADMIN_PASSWORD` from the dev overlay)
+- Local login with the seeded dev admin: username `devadmin` (email
+  `admin@localhost`), password `dev-admin-password` unless `DEV_ADMIN_PASSWORD`
+  is set in the dev overlay
 - Sessions and MFA keys are ephemeral in the dev overlay, so they reset on restart
 
 ## Database
@@ -151,7 +154,7 @@ yarn workspace @time-keeper/backend test
 # The same suite against the optional proxy header path
 yarn workspace @time-keeper/backend test:proxy
 
-# Frontend (theme utilities)
+# Frontend (components, hooks, theme and export utilities)
 yarn workspace @time-keeper/frontend test
 ```
 

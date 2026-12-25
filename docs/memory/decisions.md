@@ -13,7 +13,7 @@ Drizzle + better-sqlite3 was chosen over Prisma because:
 - Drizzle has no binary query engine — simpler Docker builds, smaller images
 - better-sqlite3 is synchronous, which matches SQLite's single-writer nature perfectly
 - Drizzle schema is plain TypeScript — no separate `.prisma` DSL file
-- Migrations are plain SQL files (committed in `drizzle/`) — fully auditable
+- Migrations are plain SQL files (committed in `packages/backend/drizzle/`) — fully auditable
 
 ## D-002: shadcn/ui + Tailwind CSS v3 over MUI/Chakra
 
@@ -61,7 +61,7 @@ Every row in `categories` and `time_entries` has a `user_id TEXT` column. There 
 - No JOIN needed to enforce data ownership
 - If a user is removed from Authentik, their data stays in DB but is inaccessible
 
-**Superseded by D-022** once the real-accounts work lands: the app will own identity and every data table will reference `users.id`. Until that migration ships, the text above describes the running system.
+**Superseded by D-022** (implemented 2026-11-15): the app owns identity and every data table references `users.id`. The text above is historical.
 
 ## D-005: Active timer = entry with null end_time
 
@@ -108,7 +108,7 @@ Vitest was chosen over Jest because:
 - API-compatible with Jest (same `describe`/`it`/`expect` surface) — easy migration path
 - Fast cold start; no separate Babel transform pipeline
 
-Tests are scoped to `@time-keeper/shared` only, as it contains the pure business logic (`computeRounding`) that is most valuable to test in isolation. Backend routes and frontend components are tested via manual Docker validation for now.
+Tests were originally scoped to `@time-keeper/shared` only (manual Docker validation for routes/components). That is historical: backend routes and frontend components now have their own Vitest suites (`packages/backend/src/**/*.test.ts`, `packages/frontend/src/**/__tests__/*`), see `CONTRIBUTING.md`.
 
 ## D-010: Per-user weekly goal stored in user_settings table
 
@@ -200,7 +200,7 @@ The app shipped dark-only. A three-way preference (Light / Dark / Follow System)
 
 **Mechanism:** Tailwind's `darkMode: ['class']` strategy is used. The `.dark` class is toggled on `<html>` by `applyTheme()` in `src/lib/theme.ts`. A `ThemeProvider` in `src/context/ThemeContext.tsx` wraps the whole app, tracks preference in React state, and listens to the `prefers-color-scheme` media-query event so a 'system' selection responds to OS changes in real time.
 
-**Flash prevention:** A tiny inline `<script>` in `<head>` (before any CSS or JS loads) reads localStorage and conditionally adds `class="dark"` to `<html>`. This runs synchronously so the correct theme is applied before the first paint, eliminating any flash-of-wrong-theme.
+**Flash prevention (superseded by the amendment below):** A tiny inline `<script>` in `<head>` (before any CSS or JS loads) reads localStorage and conditionally adds `class="dark"` to `<html>`. This runs synchronously so the correct theme is applied before the first paint, eliminating any flash-of-wrong-theme.
 
 **CSS variables:** `index.css` now defines `:root` as the light palette and `.dark` as the original dark palette. All other Tailwind / shadcn/ui colour references (`bg-background`, `text-muted-foreground`, etc.) automatically resolve to the active palette via `hsl(var(--name))`.
 
@@ -264,7 +264,7 @@ The weekly overview table was read-only. Clicking any data cell in a category ro
 
 **Backend approach** — `PATCH /api/summary/adjust-cell` with `{ date, categoryId, minutes }`:
 - Minutes = 0 → delete all entries for that day/category
-- No entries exist → create a single synthetic entry anchored at 09:00 UTC with `endTime = startTime + minutes * 60000`
+- No entries exist → create a single synthetic entry anchored at 09:00 in the user's local day with `endTime = startTime + minutes * 60000`
 - Entries exist → adjust the last entry's `endTime` so the total matches the requested value (all other entries are left unchanged)
 
 Category ownership is validated before any modification.
@@ -427,7 +427,7 @@ Stored hashes carry a **versioned prefix** so parameters can change without inva
 
 Second factor is **TOTP** (RFC 6238) with a set of **single-use recovery codes** for device loss.
 
-- **Mandatory for admin accounts.** An admin without a second factor cannot exist.
+- **Required for admin accounts on the local-session path.** A session-authenticated administrator without MFA is refused with `mfa_enrolment_required`; proxy-header administrators are exempt because Authentik owns MFA on that path (pinned by tests).
 - The TOTP shared secret is **encrypted at rest with AES-256-GCM**, so a database copy does not hand over every second factor. The key is deployment configuration, not stored beside the ciphertext.
 
 ## D-027: Registration is invite-only
@@ -502,7 +502,7 @@ There is **no public registration endpoint**. An administrator mints an invite; 
 ## D-032: Password reset without SMTP
 
 **Date:** 2026-11-15
-**Status:** Implemented — realises D-005 and Q3
+**Status:** Implemented — realises design D5 and Q3
 
 There is no mail stack and no self-service "forgot password" email. An administrator issues a reset code from Settings → Users and hands it over out of band.
 

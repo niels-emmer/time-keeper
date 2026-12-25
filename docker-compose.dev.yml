@@ -6,8 +6,8 @@
 
 services:
   # Local login is the development path (Q21). The backend seeds a dev admin
-  # (admin@localhost / devadmin) with DEV_ADMIN_PASSWORD, so the real login,
-  # session and MFA code is what gets exercised. DEV_USER_ID is a proxy-mode
+  # (email admin@localhost, username devadmin) with DEV_ADMIN_PASSWORD, so the
+  # real login, session and MFA code is what gets exercised. DEV_USER_ID is a proxy-mode
   # shortcut only and is not set here.
   frontend:
     build: null

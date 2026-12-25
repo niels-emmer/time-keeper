@@ -1,5 +1,10 @@
+import { createHash } from 'crypto';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { eq } from 'drizzle-orm';
+import { db } from './db/client.js';
+import { apiTokens } from './db/schema.js';
+import { isTokenExpired } from './lib/apiTokenExpiry.js';
 import { authMiddleware } from './middleware/auth.js';
 import { protectBrowserMutations } from './middleware/browserMutationProtection.js';
 import { protectCsrf } from './lib/csrf.js';
@@ -13,6 +18,39 @@ import { summaryRouter } from './routes/summary.js';
 import { infoRouter } from './routes/info.js';
 import { settingsRouter } from './routes/settings.js';
 import { tokensRouter } from './routes/tokens.js';
+
+/**
+ * Rate-limit bucket key for a request.
+ *
+ * A valid Bearer caller reaches the backend over the one-hop `api.*` path,
+ * where `trust proxy = 2` lets a caller-supplied leading `X-Forwarded-For`
+ * entry pick `req.ip`. Keying the bucket on the resolved token row means that
+ * caller cannot rotate buckets by rewriting the header. Only a request that
+ * carries a `Bearer` header does this indexed SELECT (the auth middleware
+ * performs the same lookup right after); a missing or expired token falls back
+ * to the per-IP (/56 for IPv6) key express-rate-limit uses by default. The
+ * fallback still reads `req.ip`; see SECURITY.md's rate-limit caveat for the
+ * residual unauthenticated case.
+ */
+function limiterKey(req: import('express').Request): string {
+  const authorization = req.headers.authorization;
+  if (authorization?.startsWith('Bearer ')) {
+    const rawToken = authorization.slice(7).trim();
+    if (rawToken.length > 0) {
+      const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+      const row = db
+        .select({ id: apiTokens.id, expiresAt: apiTokens.expiresAt })
+        .from(apiTokens)
+        .where(eq(apiTokens.tokenHash, tokenHash))
+        .get();
+      if (row && !isTokenExpired(row.expiresAt)) {
+        return `bearer:${row.id}`;
+      }
+    }
+  }
+
+  return ipKeyGenerator(req.ip ?? 'unknown', 56);
+}
 
 export function createApp() {
   const app = express();
@@ -61,6 +99,7 @@ export function createApp() {
     ipv6Subnet: 56,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: limiterKey,
   });
   app.use('/api', limiter);
 

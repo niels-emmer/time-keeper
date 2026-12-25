@@ -269,6 +269,23 @@ describe('admin route guards', () => {
     expect(response.status).toBe(401);
   });
 
+  it('requires a fresh session to mint an invite', async () => {
+    const stale = createSession(
+      { userId: adminId, now: new Date(Date.now() - 6 * 60 * 1000) },
+      db
+    );
+    const csrf = 'stale-invite-csrf';
+
+    const response = await request(app)
+      .post('/api/admin/invites')
+      .set('Cookie', `tk_session=${stale.id}; tk_csrf=${csrf}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ role: 'user' });
+
+    expect(response.status).toBe(403);
+    expect(response.body.code).toBe('reauthentication_required');
+  });
+
   it('refuses an administrator without MFA with the machine-readable enrolment reason', async () => {
     seedAccount({
       email: 'nomfa@example.com',
