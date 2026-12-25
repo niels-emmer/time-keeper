@@ -53,11 +53,11 @@ Bucketing into days uses the user's IANA `user_settings.timezone` (ADR D-019); s
 
 ## I-005: The DB file is the only stateful resource
 
-The entire application state lives in a single SQLite file at `DATABASE_PATH` (default `/data/time-keeper.db` in production). Backups = copying this file. There is no cache, no external session store, and no other persistence.
+The entire application state lives in a single SQLite file at `DATABASE_PATH` (default `/data/time-keeper.db` in production). Backups are a **WAL-safe snapshot** of this file (online `better-sqlite3` backup or a stopped backend — see RB-006 in `docs/operations/runbooks.md`); copying the `.db` file alone while the backend runs is not sufficient. There is no cache, no external session store, and no other persistence.
 
 This now includes the auth subsystem: `users`, `sessions`, `recovery_codes`, `invites`,
-`password_reset_codes` and `auth_events` are rows in the same file. A WAL-safe snapshot is
-therefore a complete backup of accounts, sessions and MFA state as well as time data.
+`password_reset_codes`, `auth_attempts` and `auth_events` are rows in the same file. A WAL-safe
+snapshot is therefore a complete backup of accounts, sessions and MFA state as well as time data.
 
 ## I-006: Rounding never adds beyond weekly headroom, and never discards raw minutes
 

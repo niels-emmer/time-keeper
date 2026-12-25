@@ -8,11 +8,12 @@
  * input, and no request body in the server log.
  */
 
-import type { Express } from 'express';
+import type { Express, Request, Response } from 'express';
 import request from 'supertest';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AppDatabase } from '../db/client.js';
 import { authHeaders, createTestApp } from '../test/harness.js';
+import { createError, errorHandler, type AppError } from './errorHandler.js';
 
 function captureConsole(): string[] {
   const lines: string[] = [];
@@ -59,6 +60,40 @@ describe('errorHandler (P1-3)', () => {
     // The log names the field but stays free of anything request-shaped.
     expect(logs.join('\n')).toContain('categoryId');
     expect(logs.join('\n')).not.toContain('p1-3@example.com');
+  });
+
+  it('echoes createError messages but hides a bare statusCode message', () => {
+    const logs = captureConsole();
+
+    const run = (err: AppError) => {
+      const res = {
+        statusCode: 200,
+        body: undefined as unknown,
+        status(code: number) {
+          this.statusCode = code;
+          return this;
+        },
+        json(payload: unknown) {
+          this.body = payload;
+          return this;
+        },
+      };
+      errorHandler(err, {} as Request, res as unknown as Response, () => {});
+      return { status: res.statusCode, body: res.body };
+    };
+
+    expect(run(createError('Category not found', 404))).toEqual({
+      status: 404,
+      body: { error: 'Category not found' },
+    });
+
+    const bare = Object.assign(new Error('sensitive internal detail'), { statusCode: 404 });
+    expect(run(bare)).toEqual({ status: 404, body: { error: 'Request failed' } });
+    expect(run(createError('sensitive internal detail', 500))).toEqual({
+      status: 500,
+      body: { error: 'Internal server error' },
+    });
+    expect(logs.join('\n')).toContain('sensitive internal detail');
   });
 
   it('never logs or echoes the request body when validation fails', async () => {

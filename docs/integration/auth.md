@@ -15,7 +15,7 @@ The macOS app's Bearer-token path (`api.*` subdomain) works in every mode. See
 [docs/integration/api-subdomain.md](api-subdomain.md).
 
 The binding design and decisions are in `docs/design/auth-accounts.md`; the security posture is in
-[SECURITY.md](../../SECURITY.md); the ADRs are D-022–D-033 in `docs/memory/decisions.md`.
+[SECURITY.md](../../SECURITY.md); the ADRs are D-022–D-036 in `docs/memory/decisions.md`.
 
 ---
 
@@ -97,7 +97,8 @@ invite:
 1. `POST /api/admin/invites` returns the raw token **once** and an `acceptPath` such as
    `/register?token=…`.
 2. Hand the link over out of band (no SMTP).
-3. The invitee opens it, chooses an email, username and password, and lands signed in.
+3. The invitee opens it and chooses a username and password (plus an email unless the invite was
+   email-bound, in which case the invite's email is fixed), then lands signed in.
 
 Tokens are single-use, hashed at rest, and expire after 72 hours.
 
@@ -303,7 +304,8 @@ All data is stored under that value; no Authentik setup is needed locally. In `l
 
 `docker-compose.dev.yml` sets `NODE_ENV=development`, `AUTH_MODE=local` and
 `DEV_ADMIN_PASSWORD` (default `dev-admin-password`), so the containerised dev stack uses the same
-real login flow: `admin@localhost` / `devadmin`. `DEV_USER_ID` is not set; it is a proxy-mode-only
+real login flow: username `devadmin` (email `admin@localhost`) with the password from
+`DEV_ADMIN_PASSWORD` (default `dev-admin-password`). `DEV_USER_ID` is not set; it is a proxy-mode-only
 shortcut. Sessions and encrypted MFA secrets use ephemeral keys in dev, so they reset when the
 container restarts. See [docs/operations/local-dev.md](../operations/local-dev.md).
 

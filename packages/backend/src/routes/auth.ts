@@ -153,7 +153,9 @@ authPublicRouter.post('/login', (req, res, next) => {
     }
 
     const payload = loginSchema.parse(req.body);
-    const identifier = (payload.identifier ?? payload.username ?? payload.email) as string;
+    // loginSchema's refine guarantees a non-empty identifier; the '' fallback
+    // only keeps the type narrow without a cast (an empty value fails login).
+    const identifier = payload.identifier ?? payload.username ?? payload.email ?? '';
 
     const outcome = loginWithPassword({
       identifier,
@@ -215,7 +217,7 @@ authPublicRouter.post('/login/mfa', (req, res, next) => {
     }
 
     const payload = loginMfaSchema.parse(req.body);
-    const identifier = (payload.identifier ?? payload.username ?? payload.email) as string;
+    const identifier = payload.identifier ?? payload.username ?? payload.email ?? '';
 
     const outcome = loginWithMfa({
       identifier,

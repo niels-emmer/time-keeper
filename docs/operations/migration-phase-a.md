@@ -14,7 +14,8 @@ documented procedure with a proven backup, not by "it looked fine on dev".
 
 ## What the migration does
 
-1. Creates `users`, `sessions`, `recovery_codes`, `invites`, `auth_events`.
+1. Creates `users`, `sessions`, `recovery_codes`, `invites`, `auth_events`
+   (later migrations add `auth_attempts` and `password_reset_codes`).
 2. Backfills one `users` row per distinct email across `categories`,
    `time_entries`, `user_settings`, `api_tokens` and `monthly_project_goals`:
    - `email` — lower-cased and trimmed;
@@ -37,10 +38,18 @@ boot (`ensureAdminFromEmail()`), and in production a missing or unmatched
 ## Before you start
 
 ```bash
-DATABASE_PATH=/data/time-keeper.db      # or the path you are migrating
-ADMIN_EMAIL=you@example.com             # must match one of the existing emails
-SESSION_SECRET=$(openssl rand -base64 48)
-MFA_ENCRYPTION_KEY=$(openssl rand -base64 32)
+export DATABASE_PATH=/data/time-keeper.db      # or the path you are migrating
+export ADMIN_EMAIL=you@example.com             # must match one of the existing emails
+```
+
+Generate the secrets **once** and keep them (they belong in the host `.env`, see
+[deployment.md](deployment.md) step 2). Rotating `SESSION_SECRET` signs everyone
+out, and changing `MFA_ENCRYPTION_KEY` makes every enrolled TOTP secret
+unreadable — do not re-generate them on every boot:
+
+```bash
+openssl rand -base64 48   # → SESSION_SECRET
+openssl rand -base64 32   # → MFA_ENCRYPTION_KEY (or: openssl rand -hex 32)
 ```
 
 `ADMIN_EMAIL` must be an email that already exists in the data. Confirm it with:
@@ -57,24 +66,39 @@ ORDER BY 1;
 ## 1. Take a WAL-safe backup
 
 The database runs in WAL mode, so copying the `.db` file alone can miss commits
-still in the `-wal` file. Use one of:
+still in the `-wal` file. The runtime image does not ship the `sqlite3` CLI;
+use `better-sqlite3`'s online backup API (the same pattern as
+[RB-006](runbooks.md#rb-006-wal-safe-backup)):
 
 ```bash
-# Preferred: a consistent, self-contained copy that includes the WAL.
-sqlite3 "$DATABASE_PATH" "VACUUM INTO '/backups/time-keeper-pre-phase-a.db'"
-
-# Or the online-backup API.
-sqlite3 "$DATABASE_PATH" ".backup '/backups/time-keeper-pre-phase-a.db'"
+docker compose exec -T backend node - <<'NODE'
+const Database = require('better-sqlite3');
+const db = new Database('/data/time-keeper.db');
+db.backup('/data/time-keeper-pre-phase-a.db')
+  .then(() => { db.close(); console.log('WAL-safe snapshot written'); })
+  .catch((error) => { console.error(error); process.exit(1); });
+NODE
+docker compose cp backend:/data/time-keeper-pre-phase-a.db ./time-keeper-pre-phase-a.db
 ```
+
+On a host that has the `sqlite3` CLI and a host-visible database path,
+`sqlite3 "$DATABASE_PATH" ".backup '/backups/time-keeper-pre-phase-a.db'"` is
+equivalent.
 
 Verify the backup opens and answers a question before trusting it:
 
 ```bash
-sqlite3 /backups/time-keeper-pre-phase-a.db \
-  "SELECT COUNT(*) FROM time_entries; PRAGMA integrity_check;"
+docker compose exec -T backend node - <<'NODE'
+const Database = require('better-sqlite3');
+const db = new Database('/data/time-keeper-pre-phase-a.db', { readonly: true });
+console.log('integrity_check:', db.pragma('integrity_check', { simple: true }));
+console.log('entries:', db.prepare('SELECT COUNT(*) AS n FROM time_entries').get().n);
+db.close();
+NODE
 ```
 
-Keep the backup until a week of real use has passed.
+`integrity_check` must print `ok`. Keep the backup until a week of real use has
+passed.
 
 ## 2. Dry-run on a copy
 
@@ -85,8 +109,9 @@ cp /backups/time-keeper-pre-phase-a.db /tmp/rehearsal.db
 DATABASE_PATH=/tmp/rehearsal.db yarn workspace @time-keeper/backend db:migrate
 ```
 
-`db:migrate` runs `runMigrations()`, which applies the foreign-key handling the
-table rebuilds require. Do not apply the SQL with a bare `drizzle-kit migrate`
+`db:migrate` runs `runMigrations()` and exits, so it applies the foreign-key
+handling the table rebuilds require without starting the API. Do not apply the
+SQL with a bare `drizzle-kit migrate`
 or `sqlite3 < file.sql`: without enforcement switched off around the batch, the
 `COMMIT` fails on the `categories` rebuild.
 
@@ -157,16 +182,19 @@ With the rehearsal clean:
 
 ## 5. Confirm the result
 
+Nothing is published to the host, so run the checks through the frontend
+container (which is on `proxy-net` and whose nginx stamps `X-Internal-Token`
+itself). These calls exercise the proxy-header path, so run them while the stack
+is still in `proxy` or `hybrid` mode:
+
 ```bash
 # Every existing person still resolves through the proxy path.
-curl -s -H "X-authentik-email: you@example.com" \
-     -H "X-Internal-Token: $INTERNAL_PROXY_SECRET" \
-     http://backend:3001/api/info
+docker compose exec frontend sh -c \
+  'wget -qO- --header="X-authentik-email: you@example.com" http://localhost/api/info'
 
 # Their work is still theirs.
-curl -s -H "X-authentik-email: you@example.com" \
-     -H "X-Internal-Token: $INTERNAL_PROXY_SECRET" \
-     "http://backend:3001/api/summary/weekly?week=2026-W15"
+docker compose exec frontend sh -c \
+  'wget -qO- --header="X-authentik-email: you@example.com" "http://localhost/api/summary/weekly?week=2026-W15"'
 ```
 
 Then run the queries from step 3 against the live database. Every account
@@ -202,8 +230,8 @@ different database file.
   is worse than a delayed phase.
 - **Username derivation is a guess** at what people will want. It is
   deterministic and policy-compliant, but it is not their choice; usernames are
-  immutable (Q14), so an unwanted one needs an admin rename path that Phase E
-  owns.
+  immutable (Q14) and there is no admin rename path yet — a wrong one needs a
+  manual database change (or a future feature).
 - **Everyone starts with `must_set_password = 1`** and no password. Until an
-  admin issues reset codes (Phase E, or the cutover window), migrated accounts
-  can only be used through the proxy path.
+  admin issues reset codes (Settings → Users, or the cutover window), migrated
+  accounts can only be used through the proxy path.

@@ -77,8 +77,12 @@ tokensRouter.post('/', (req, res) => {
 
 /** Revoke (delete) a token. Only the owner can revoke their own tokens. */
 tokensRouter.delete('/:id', (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  if (isNaN(id)) {
+  if (!/^\d+$/.test(req.params.id)) {
+    res.status(400).json({ error: 'Invalid token id' });
+    return;
+  }
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
     res.status(400).json({ error: 'Invalid token id' });
     return;
   }

@@ -3,7 +3,7 @@
 This repository is a self-hosted personal work-timer PWA with durable project memory in `docs/memory/`.
 
 Always preserve these defaults unless the operator explicitly asks for a documented exception:
-- Authentik + Nginx Proxy Manager forward-auth remains the browser/PWA auth boundary
+- The app owns local accounts (password + TOTP, server-side sessions); Authentik + Nginx Proxy Manager forward-auth is an optional `AUTH_MODE=proxy` mode
 - one active timer per user
 - SQLite database file as the only persistent application state
 - UTC ISO 8601 timestamps in storage
@@ -22,9 +22,9 @@ Runtime routing guidance:
 - Use `docs/memory/INDEX.md` for the deeper map of the codebase.
 - Read `docs/memory/invariants.md` and `docs/memory/decisions.md` before architectural changes.
 - Load focused project-local skills from `.pi/skills/` only when they match the task.
-- Prefer the project-local `local-builder` subagent for bounded, low-context code/doc/test tasks when a local Ollama model is sufficient.
-- Prefer the project-local `local-reviewer` subagent for cheap first-pass review of small diffs, plans, prompts, docs, or bounded implementations.
-- Prefer the project-local `repo-governor` subagent for governance, memory, and documentation-alignment work.
+- Prefer the project-local `local-builder` subagent (when the active runtime exposes it) for bounded, low-context code/doc/test tasks when a local Ollama model is sufficient.
+- Prefer the project-local `local-reviewer` subagent (when available) for cheap first-pass review of small diffs, plans, prompts, docs, or bounded implementations.
+- Prefer the project-local `repo-governor` subagent (when available) for governance, memory, and documentation-alignment work.
 - `.pi/extensions/workflow-gate.ts` reinforces explicit Research -> Plan -> Build -> Verify flow for non-trivial tasks and can gate mutating actions when approval/verification is missing.
 
 Safety boundaries:

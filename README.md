@@ -1,10 +1,20 @@
-> This project was built entirely by AI (Pi, Claude Code, GPT-5.4) from an empty folder, guided by iterative human prompting. It manages its own documentation in `docs/memory/` and keeps the Wiki and code in sync unprompted. For security and dependency details, see [SECURITY.md](SECURITY.md) and the [Wiki](https://github.com/niels-emmer/time-keeper/wiki).
-
 # Time Keeper
+
+> Self-hosted personal work-timer PWA — track time by category, review weekly and monthly totals, and copy them into Workday (or any time registration tool) with one click.
+
+[![CI](https://github.com/niels-emmer/time-keeper/actions/workflows/ci.yml/badge.svg)](https://github.com/niels-emmer/time-keeper/actions/workflows/ci.yml)
+[![Security scan](https://github.com/niels-emmer/time-keeper/actions/workflows/security.yml/badge.svg)](https://github.com/niels-emmer/time-keeper/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+<p align="center">
+  <img src="docs/screenshots/track.png" alt="Track tab — category grid" width="280">
+</p>
 
 A self-hosted personal work-timer PWA. Track time against named categories from any device, view weekly summaries, and copy them into Workday (or any time registration tool) with one click.
 
 Runs as a PWA — installs to the macOS Dock and Android home screen with no app store required.
+
+> This project was built entirely by AI (Pi, Claude Code, GPT-5.4) from an empty folder, guided by iterative human prompting. It manages its own documentation in `docs/memory/` and keeps the Wiki and code in sync unprompted. For security and dependency details, see [SECURITY.md](SECURITY.md) and the [Wiki](https://github.com/niels-emmer/time-keeper/wiki).
 
 ## Screenshots
 
@@ -27,10 +37,9 @@ Runs as a PWA — installs to the macOS Dock and Android home screen with no app
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/register.png" width="380" alt="Register page — accept an invitation and choose a password"/><br/><sub><b>Register</b> — accept an invite</sub></td>
-    <td></td>
+    <td align="center"><sub>Screenshots are 390×844 @2x; regenerate them with <a href="scripts/take-screenshots.mjs"><code>scripts/take-screenshots.mjs</code></a></sub></td>
   </tr>
 </table>
-
 
 ## Features
 
@@ -71,7 +80,7 @@ Runs as a PWA — installs to the macOS Dock and Android home screen with no app
 - **Optional:** an [Authentik](https://goauthentik.io) instance only if you choose `AUTH_MODE=proxy` (see the [auth integration guide](docs/integration/auth.md))
 
 **To develop locally:**
-- [Node.js 22+](https://nodejs.org/en/download) — ([nvm](https://github.com/nvm-sh/nvm) / [fnm](https://github.com/Schniz/fnm) recommended for version management)
+- [Node.js 22+](https://nodejs.org/en/download) — (`.node-version` pins 26 for local development; CI runs 22 and 26)
 - [Yarn 4](https://yarnpkg.com/getting-started/install) via Corepack (ships with Node.js 16.9+)
 
 ## Quick start (local development)
@@ -82,19 +91,112 @@ corepack enable
 yarn install
 
 # 2. Start the backend (Terminal 1)
-#    Seeds a dev admin on first run: admin@localhost / this password
+#    On first run this seeds a dev admin: email admin@localhost, username devadmin,
+#    with the password from DEV_ADMIN_PASSWORD
 DEV_ADMIN_PASSWORD='a long dev passphrase' yarn workspace @time-keeper/backend dev
 
 # 3. Start the frontend (Terminal 2)
 yarn workspace @time-keeper/frontend dev
 ```
 
-Open http://localhost:5173 and sign in at `/login` with `admin@localhost` and the password you
-set. If you omit `DEV_ADMIN_PASSWORD`, a random one is printed once at first boot. This is the
-real local login path — sessions and MFA included. (`DEV_USER_ID` is a proxy-mode-only shortcut;
-see [local dev](docs/operations/local-dev.md).)
+Open http://localhost:5173 and sign in at `/login` with username `devadmin` (email
+`admin@localhost`) and the password you set. If you omit `DEV_ADMIN_PASSWORD`, a random one is
+printed once at first boot. This is the real local login path — sessions and MFA included.
+(`DEV_USER_ID` is a proxy-mode-only shortcut; see [local dev](docs/operations/local-dev.md).)
 
-The backend listens on `http://localhost:3001`. If that port is already taken (the Orchestrator desktop app's daemon uses it), move the backend with `PORT` **and** point the frontend at it with `VITE_API_URL` — setting only one leaves the UI calling a dead port. See [local dev → Ports](docs/operations/local-dev.md#ports-read-this-if-the-backend-will-not-start).
+The backend listens on `http://localhost:3001`. If that port is already taken (the Orchestrator
+desktop app's daemon uses it), move the backend with `PORT` **and** point the frontend at it with
+`VITE_API_URL` — setting only one leaves the UI calling a dead port. See
+[local dev → Ports](docs/operations/local-dev.md#ports-read-this-if-the-backend-will-not-start).
+
+## Configuration
+
+All backend configuration is environment variables. Copy [.env.example](.env.example) to `.env` for
+production (it is gitignored); the dev defaults work without one.
+
+| Variable | Default | Required | Purpose |
+|----------|---------|----------|---------|
+| `AUTH_MODE` | `local` | No | `local` (app-owned accounts), `proxy` (Authentik header), or `hybrid` during a staged migration |
+| `SESSION_SECRET` | ephemeral in dev | **Production** (≥32 chars) | Signs/derives session material. Rotating it signs everyone out |
+| `MFA_ENCRYPTION_KEY` | ephemeral in dev | **Production** (32 bytes, base64/hex) | AES-256-GCM key for TOTP secrets. **Changing it invalidates every enrolled secret** |
+| `ADMIN_EMAIL` | — | **Production** | Account promoted to `role='admin'` at boot. On a migrated DB it must match an existing email; on an empty DB it is created and a one-time reset code is printed to the logs |
+| `INTERNAL_PROXY_SECRET` | — | `AUTH_MODE=proxy`/`hybrid` | Shared secret between the frontend nginx and the backend (`X-Internal-Token`) |
+| `TRUSTED_PROXY_CIDRS` | loopback/private | No | Extra CIDRs allowed to present proxy identity headers |
+| `PORT` | `3001` | No | Backend listen port |
+| `DATABASE_PATH` | `./dev-data/time-keeper.db` | No | SQLite database file |
+| `VITE_API_URL` | `http://localhost:3001` | No | Frontend dev-server proxy target (set **with** `PORT`) |
+| `APP_VERSION` | `dev` | No | Version string shown in Settings → About; baked into the image at build time |
+| `DEV_ADMIN_PASSWORD` | random, printed once | No | Development only: password for the seeded `admin@localhost` |
+| `DEV_USER_ID` | — | No | Development only, `AUTH_MODE=proxy`: fixed identity for the header path |
+
+## Usage
+
+1. **Sign in** at `/login` with your username or email and password (plus a TOTP code once MFA is
+   enrolled).
+2. **Track** — tap a category on the Track tab to start the one active timer; tap **Stop** to finish.
+   Starting another category stops the current one automatically.
+3. **Weekly** — see hours per category per day, click a cell to edit its total inline, open a day
+   log to inspect or repair entries, and copy/download the week in CSV, plain-text, or compact
+   handoff format using each category's Workday code.
+4. **Monthly** — compare projected vs actual hours per category against monthly, weekly, or one-time
+   targets, with billable vs non-billable breakdown.
+5. **Settings** — manage categories, targets, weekly goal, rounding increment, time zone, theme,
+   personal access tokens, and (as an administrator) users, invites, and the audit log.
+6. **Account** (`/account`) — change your profile or password, enrol/disable TOTP MFA, view and
+   revoke sessions, and delete your account.
+
+## Repository structure
+
+```
+packages/shared       # Shared TypeScript types, rounding, time-zone and password-policy utilities
+packages/backend      # Express API: routes, services, middleware, Drizzle ORM schema + migrations
+packages/frontend     # React PWA: Vite, Tailwind, shadcn/ui, service worker
+packages/macos_app    # Native Flutter menu-bar app for macOS
+docs/memory/          # Architectural memory: INDEX, invariants, decisions (ADRs), incidents
+docs/integration/     # Auth, Docker, PWA, and api.* subdomain integration guides
+docs/operations/      # Local dev, deployment, runbooks, dependency upgrades, Phase A migration
+docs/design/          # Design-of-record for the local-accounts migration
+docs/roadmap/         # Historical roadmap and release-plan notes
+docs/screenshots/     # README screenshots (390×844 @2x)
+scripts/              # Screenshot capture, icon generation, README structural check
+.pi/                  # Repo-local agent operating contract, skills, agents, prompts
+.github/              # CI, security scan, Dependabot, issue/PR templates
+```
+
+## Scripts
+
+| Command | What it does |
+|---------|--------------|
+| `yarn workspace @time-keeper/backend dev` | Build shared, run the API in watch mode on `PORT` (default 3001) |
+| `yarn workspace @time-keeper/frontend dev` | Build shared, run the Vite dev server on `:5173` |
+| `yarn workspace @time-keeper/shared build` | Compile the shared package |
+| `yarn workspace @time-keeper/backend build` | Type-check and compile the backend to `packages/backend/dist` |
+| `yarn workspace @time-keeper/frontend build` | Type-check and build the frontend bundle |
+| `yarn workspace @time-keeper/backend start` | Run the built backend (`node dist/index.js`) |
+| `yarn workspace @time-keeper/backend db:generate` | Generate a Drizzle migration from schema changes |
+| `yarn workspace @time-keeper/backend db:migrate` | Apply pending migrations to `DATABASE_PATH` and exit |
+| `yarn workspace @time-keeper/backend verify:migration` | Generate and verify the Phase A migration evidence report |
+| `yarn workspace @time-keeper/shared test` | Run shared unit tests |
+| `yarn workspace @time-keeper/backend test` | Run backend tests under `AUTH_MODE=local` |
+| `yarn workspace @time-keeper/backend test:proxy` | Run backend tests under `AUTH_MODE=proxy` |
+| `yarn workspace @time-keeper/frontend test` | Run frontend component/hook/utility tests |
+| `bash scripts/check-readme.sh` | Structural README check (sections, links, placeholders) |
+| `node scripts/take-screenshots.mjs` | Regenerate `docs/screenshots/` (requires Playwright outside the repo; see script header) |
+| `python3 scripts/generate_timekeeper_icons.py` | Regenerate PWA icons under `packages/frontend/public/icons/` |
+
+## Testing
+
+```bash
+yarn workspace @time-keeper/shared test
+yarn workspace @time-keeper/backend test        # AUTH_MODE=local (default)
+yarn workspace @time-keeper/backend test:proxy  # optional Authentik header path
+yarn workspace @time-keeper/frontend test
+```
+
+Backend tests run against an in-memory SQLite database (plus one file-backed test for lockout
+persistence) and never touch `dev-data/`. The frontend suite uses Vitest + Testing Library with
+jsdom. CI runs install, build, and all suites on Node 22 and 26, plus the backend suite again under
+`AUTH_MODE=proxy`. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 ## Deployment
 
@@ -116,6 +218,15 @@ The short version:
 7. **Only for `AUTH_MODE=proxy`:** create an Authentik Proxy Provider (forward auth) and add the
    standard Authentik Advanced config to the NPM host. See the [auth guide](docs/integration/auth.md).
 
+## Troubleshooting
+
+| Symptom | Cause / fix |
+|---------|-------------|
+| Backend exits with `EADDRINUSE`, or the browser hits unrelated JSON on `:3001` | Port 3001 is taken (the Orchestrator daemon uses it). Start the backend with `PORT=3101` **and** the frontend with `VITE_API_URL=http://localhost:3101` |
+| Login asks for an authenticator code that never verifies after a restart | Dev generates an ephemeral MFA key. Save `MFA_ENCRYPTION_KEY` (see [local dev](docs/operations/local-dev.md#auth-in-development)) or clear the development database (`rm -rf dev-data/`) to re-seed |
+| `yarn npm audit` or CI fails on a new advisory | Review the advisory, then update the pinned `resolutions` in the root `package.json` or bump the owning package; record accepted risks in [SECURITY.md](SECURITY.md) |
+| `docker compose` logs show the backend never becoming healthy | Check `docker compose logs backend` for the startup-config error naming the missing secret; production refuses to boot without `SESSION_SECRET`/`MFA_ENCRYPTION_KEY` |
+
 ## Documentation
 
 | Path | Contents |
@@ -127,8 +238,11 @@ The short version:
 | [docs/memory/INDEX.md](docs/memory/INDEX.md) | Architecture overview, routing, and deeper links |
 | [docs/integration/](docs/integration) | Auth, Docker, PWA, and native-app integration docs |
 | [docs/operations/](docs/operations) | Local development, deployment, and runbooks |
+| [docs/roadmap/](docs/roadmap) | Historical roadmap and release-plan notes |
 | [packages/macos_app/README.md](packages/macos_app/README.md) | macOS status bar app build and setup |
 | [SECURITY.md](SECURITY.md) | Security posture, risks, and dependency audit |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, checks, and conventions |
+| [CHANGELOG.md](CHANGELOG.md) | Release history (Keep a Changelog / SemVer) |
 
 Repo-local Pi surfaces above are defined by this repository. Your runtime may also expose additional builtin or user-level agents, but those are environment-specific and are not part of Time Keeper's repo contract unless documented here or in `AGENTS.md`.
 
@@ -150,6 +264,17 @@ category, time entry and setting is a foreign key to it. Each user sees only the
 
 In `AUTH_MODE=proxy` the same isolation holds; an Authentik user is resolved to their `users` row by
 email, and an unseen email is provisioned on first sight.
+
+## Contributing
+
+Contributions are welcome under the process in [CONTRIBUTING.md](CONTRIBUTING.md): open an issue
+first, keep changes small, run the test suites (both auth modes), and update the docs the change
+invalidates. Read [SECURITY.md](SECURITY.md) before touching auth or dependencies, and
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations.
+
+## License
+
+[MIT](LICENSE) © niels-emmer.
 
 ## Attribution
 

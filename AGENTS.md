@@ -116,6 +116,9 @@ yarn workspace @time-keeper/frontend test
 # Build all
 yarn workspace @time-keeper/backend build
 yarn workspace @time-keeper/frontend build
+
+# Structural README check (same as CI)
+bash scripts/check-readme.sh README.md
 ```
 
 ## Repository layout
@@ -144,7 +147,14 @@ docs/operations/      # How to run, deploy, troubleshoot
   local-dev.md        #   Full local development guide
   deployment.md       #   Production deploy steps
   runbooks.md         #   Common break/fix procedures
-docs/screenshots/     # PNG screenshots (track, weekly, monthly, settings) — 390×844px
+docs/screenshots/     # PNG screenshots (track, weekly, monthly, settings, auth, admin) — 390×844px
+docs/design/          # Design-of-record for the local-accounts migration
+docs/roadmap/         # Historical roadmap and release-plan notes
+scripts/              # Screenshot capture, icon generation, README structural check
+refresh-vps.sh        # VPS pull-and-rebuild helper
+LICENSE               # MIT licence
+CODE_OF_CONDUCT.md    # Contributor Covenant
+CHANGELOG.md          # Release history (Keep a Changelog / SemVer)
 SECURITY.md           # Security posture — keep current (see standing requirements above)
 CONTRIBUTING.md       # Contributor guide — keep current
 ```

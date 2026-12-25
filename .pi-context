@@ -20,6 +20,9 @@ Time Keeper is a self-hosted personal work-timer PWA for tracking time by catego
 ## Critical code paths
 - `packages/backend/src/db/schema.ts`
 - `packages/backend/src/middleware/auth.ts`
+- `packages/backend/src/routes/auth.ts`, `packages/backend/src/routes/admin.ts`
+- `packages/backend/src/lib/config.ts`, `packages/backend/src/lib/session.ts`, `packages/backend/src/lib/csrf.ts`
+- `packages/backend/src/services/userService.ts`, `packages/backend/src/services/authService.ts`
 - `packages/shared/src/utils/rounding.ts`
 - `packages/backend/src/services/summaryService.ts`
 - `packages/frontend/src/components/WeeklySummary.tsx`
@@ -28,10 +31,12 @@ Time Keeper is a self-hosted personal work-timer PWA for tracking time by catego
 
 ## Verification commands
 - `yarn workspace @time-keeper/shared test`
-- `yarn workspace @time-keeper/backend test`
+- `yarn workspace @time-keeper/backend test` and `test:proxy`
+- `yarn workspace @time-keeper/backend verify:migration`
 - `yarn workspace @time-keeper/frontend test`
 - `yarn workspace @time-keeper/backend build`
 - `yarn workspace @time-keeper/frontend build`
+- `bash scripts/check-readme.sh`
 
 ## Documentation sync triggers
 - Dependencies/API/auth/storage changes -> `SECURITY.md`

@@ -163,4 +163,20 @@ describe('token management under local auth (Q9)', () => {
 
     expect(response.status).toBe(201);
   });
+
+  it('rejects a malformed token id instead of coercing it', async () => {
+    await seedToken('a-token-that-must-survive');
+    const { cookie, csrf } = await login();
+
+    for (const badId of ['1abc', '0', '-1', '1.5']) {
+      const response = await request(app)
+        .delete(`/api/tokens/${encodeURIComponent(badId)}`)
+        .set('Cookie', cookie)
+        .set('X-CSRF-Token', csrf);
+      expect({ id: badId, status: response.status }).toEqual({ id: badId, status: 400 });
+    }
+
+    const { apiTokens } = await import('../db/schema.js');
+    expect(db.select().from(apiTokens).all()).toHaveLength(1);
+  });
 });

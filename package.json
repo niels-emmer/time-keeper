@@ -20,13 +20,14 @@
     "fast-uri": "^3.1.5",
     "ip-address": "^10.4.0",
     "minimatch": "^10.2.3",
+    "node-gyp": "^13.2.0",
     "path-to-regexp": "^0.1.13",
     "picomatch": "^4.0.4",
     "postcss": "^8.5.18",
     "proxy-addr": "^2.0.8",
     "rollup": "^4.60.3",
     "serialize-javascript": "^7.1.4",
-    "tar": "^7.5.21",
+    "tar": "^8.2.1",
     "vite@^6.0.0 || ^7.0.0 || ^8.0.0": "^8.1.6",
     "ws": "^8.21.0"
   }

@@ -6,7 +6,7 @@ import { timeEntries } from '../db/schema.js';
 import { getWeeklySummary, getMonthlySummary, getWeekDateRange, getUserTimeZone } from '../services/summaryService.js';
 import { applyRounding } from '../services/roundingService.js';
 import { assertOwnedCategory } from '../services/categoryService.js';
-import { localDayBounds, toISOWeek } from '@time-keeper/shared';
+import { localDayBounds, localDayKey, toISOWeek } from '@time-keeper/shared';
 
 export const summaryRouter = Router();
 
@@ -47,7 +47,7 @@ summaryRouter.get('/monthly', (req, res, next) => {
   try {
     const month =
       z.object({ month: monthSchema.optional() }).parse(req.query).month ??
-      new Date().toISOString().slice(0, 7);
+      localDayKey(new Date().toISOString(), getUserTimeZone(req.userId)).slice(0, 7);
 
     const summary = getMonthlySummary(req.userId, month);
     res.json(summary);

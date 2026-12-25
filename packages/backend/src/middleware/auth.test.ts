@@ -195,6 +195,64 @@ describe('authMiddleware', () => {
     expect(req.userEmail).toBe('alice@example.com');
   });
 
+  it.each([
+    ['a duplicated header (array)', ['alice@example.com', 'bob@example.com']],
+    ['a comma-joined duplicate header', 'alice@example.com, bob@example.com'],
+    ['an oversized value', `${'a'.repeat(321)}@example.com`],
+    ['a value without a domain', 'alice'],
+  ])('rejects header auth with %s without provisioning an account', async (_label, value) => {
+    const { authMiddleware } = await import('./auth.js');
+    process.env.INTERNAL_PROXY_SECRET = 'expected-secret';
+
+    const req = makeRequest({
+      headers: {
+        'x-authentik-email': value as unknown as string,
+        'x-internal-token': 'expected-secret',
+      },
+    });
+    const res = makeResponse();
+    const next = makeNext();
+
+    authMiddleware(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(401);
+    expect(res.body).toEqual({ error: 'Unauthorized' });
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it('does not gate a header-authenticated administrator on local MFA enrolment (documented exemption)', async () => {
+    const { requireAdmin, adminMfaEnrolmentRequired } = await import('./auth.js');
+
+    expect(
+      adminMfaEnrolmentRequired({ role: 'admin', mfaEnabled: false, authMethod: 'header' })
+    ).toBe(false);
+    expect(
+      adminMfaEnrolmentRequired({ role: 'admin', mfaEnabled: false, authMethod: 'session' })
+    ).toBe(true);
+
+    const req = makeRequest({
+      userRole: 'admin',
+      authMethod: 'header',
+      authUser: { mfaEnabled: false },
+    } as unknown as Partial<Request>);
+    const next = makeNext();
+
+    requireAdmin(req, makeResponse(), next);
+
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it('lets a header-authenticated request through requireFreshSession (documented exemption)', async () => {
+    const { requireFreshSession } = await import('./auth.js');
+    const req = makeRequest({ authMethod: 'header' } as Partial<Request>);
+    const next = makeNext();
+
+    requireFreshSession(req, makeResponse(), next);
+
+    expect(next).toHaveBeenCalledOnce();
+  });
+
   it('keeps DEV_USER_ID fallback available outside production', async () => {
     const { authMiddleware } = await import('./auth.js');
     process.env.NODE_ENV = 'development';

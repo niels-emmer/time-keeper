@@ -55,16 +55,19 @@ Quick start:
 corepack enable
 yarn install
 
-# Terminal 1 — backend (seeds admin@localhost / devadmin on first run)
+# Terminal 1 — backend (seeds admin@localhost, username devadmin, on first run)
 DEV_ADMIN_PASSWORD='a long dev passphrase' yarn workspace @time-keeper/backend dev
 
 # Terminal 2 — frontend
 yarn workspace @time-keeper/frontend dev
 ```
 
-Then open http://localhost:5173/login and sign in with `admin@localhost` and that password. This is
-the real local auth path; `DEV_USER_ID` is a `AUTH_MODE=proxy`-only shortcut. See
+Then open http://localhost:5173/login and sign in as `devadmin` (email `admin@localhost`) with that
+password. This is the real local auth path; `DEV_USER_ID` is a `AUTH_MODE=proxy`-only shortcut. See
 [docs/operations/local-dev.md](docs/operations/local-dev.md#auth-in-development).
+
+Also run `bash scripts/check-readme.sh` when you change `README.md` — CI runs the same structural
+check (`.github/workflows/readme.yml`).
 
 ## Running tests
 

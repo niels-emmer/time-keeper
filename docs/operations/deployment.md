@@ -23,7 +23,9 @@ cd /opt/time-keeper
 cp .env.example .env
 ```
 
-Fill in the four auth values. `AUTH_MODE` defaults to `local`.
+Fill in three values for local mode (`SESSION_SECRET`, `MFA_ENCRYPTION_KEY`,
+`ADMIN_EMAIL`). `AUTH_MODE` defaults to `local`; add `INTERNAL_PROXY_SECRET` only
+when you choose `proxy` or `hybrid` (see below).
 
 ```bash
 # Session secret, at least 32 characters (rotating it signs everyone out)
@@ -62,7 +64,7 @@ Verify they're running:
 
 ```bash
 docker compose ps
-docker compose logs backend   # "Database migrations applied", then "running on port 3001"
+docker compose logs backend   # "Database migrations applied." then "Time-keeper backend running on port 3001"
 ```
 
 ### First administrator
@@ -184,7 +186,7 @@ docker compose exec backend rm /data/backup.db
 Daily cron job:
 
 ```cron
-0 2 * * * cd /opt/time-keeper && docker compose exec -T backend node -e "const D=require('better-sqlite3');const db=new D('/data/time-keeper.db');db.backup('/data/backup.db').then(()=>db.close()).catch((e)=>{console.error(e);process.exit(1);})" && docker compose cp backend:/data/backup.db backups/time-keeper-$(date +\%Y\%m\%d).db && docker compose exec -T backend rm -f /data/backup.db
+0 2 * * * mkdir -p /opt/time-keeper/backups && cd /opt/time-keeper && docker compose exec -T backend node -e "const D=require('better-sqlite3');const db=new D('/data/time-keeper.db');db.backup('/data/backup.db').then(()=>db.close()).catch((e)=>{console.error(e);process.exit(1);})" && docker compose cp backend:/data/backup.db /opt/time-keeper/backups/time-keeper-$(date +\%Y\%m\%d).db && docker compose exec -T backend rm -f /data/backup.db
 ```
 
 ## Restore

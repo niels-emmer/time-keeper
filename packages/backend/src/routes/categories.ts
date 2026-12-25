@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '../db/client.js';
 import { categories, timeEntries } from '../db/schema.js';
 import { createError } from '../middleware/errorHandler.js';
+import { parseId } from '../utils/parseId.js';
 
 export const categoriesRouter = Router();
 
@@ -168,8 +169,7 @@ categoriesRouter.post('/', (req, res, next) => {
 // Update a single category
 categoriesRouter.put('/:id', (req, res, next) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id)) throw createError('Invalid id', 400);
+    const id = parseId(req.params.id);
 
     const body = updateSchema.parse(req.body);
     const now = new Date().toISOString();
@@ -213,9 +213,9 @@ categoriesRouter.patch('/reorder', (req, res, next) => {
   try {
     const items = reorderSchema.parse(req.body);
 
-    db.transaction(() => {
+    db.transaction((tx) => {
       for (const { id, sortOrder } of items) {
-        db.update(categories)
+        tx.update(categories)
           .set({ sortOrder, updatedAt: new Date().toISOString() })
           .where(and(eq(categories.id, id), eq(categories.userId, req.userId)))
           .run();
@@ -231,8 +231,7 @@ categoriesRouter.patch('/reorder', (req, res, next) => {
 // Delete a category
 categoriesRouter.delete('/:id', (req, res, next) => {
   try {
-    const id = parseInt(req.params.id, 10);
-    if (isNaN(id)) throw createError('Invalid id', 400);
+    const id = parseId(req.params.id);
 
     const outcome = db.transaction(() => {
       const existing = db
@@ -246,7 +245,7 @@ categoriesRouter.delete('/:id', (req, res, next) => {
       const used = db
         .select({ count: sql<number>`COUNT(*)` })
         .from(timeEntries)
-        .where(eq(timeEntries.categoryId, id))
+        .where(and(eq(timeEntries.categoryId, id), eq(timeEntries.userId, req.userId)))
         .get();
       const entries = used?.count ?? 0;
 
